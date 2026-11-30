@@ -1219,6 +1219,30 @@ Random.seed!(1234)
         set_output_bounds!(mpc; ymin=[-10.0], ymax=[10.0])
         @test mpc.constraints[end].ks == 2:mpc.Np+1
     end
+
+    @testset "General constraints hold the control beyond the control horizon" begin
+        # The predictor holds the last optimized control for Nc <= k < Np; a constraint row with Au
+        # at these stages must use the held control as well
+        F, G = [1.0 0.1; 0.0 1.0], [0.005; 0.1;;]
+        Np, x0, lb = 10, [3.0, 0.0], 1.5
+        for (Nc, blocks, expand) in ((2, nothing, U -> [U[min(k, 2)] for k in 1:Np]),
+                                     (3, [2, 3], U -> [U[k <= 2 ? 1 : 2] for k in 1:Np]))
+            mpc = DyadLinearMPC.MPC(F, G; C=[1.0 0.0], Np, Nc)
+            isnothing(blocks) || move_block!(mpc, blocks)
+            @test mpc.Nc == Nc
+            set_objective!(mpc; Q=[1.0], R=[0.01])
+            set_bounds!(mpc; umin=[-2.0], umax=[2.0])
+            add_constraint!(mpc; Ax=[1.0 0.0], Au=[1.0;;], lb=[lb], ub=[100.0], ks=1:Np)
+            us = expand(compute_control_trajectory(mpc, x0; r=[0.0]))
+            xs = [x0]
+            for k in 1:Np
+                push!(xs, F*xs[end] + G*[us[k]])
+            end
+            z = [xs[k][1] + us[k] for k in 1:Np]
+            @test minimum(z) >= lb - 1e-8
+            @test minimum(z) ≈ lb atol=1e-6
+        end
+    end
     
     @testset "Terminal cost with cross term and a previous Qf" begin
         # Without constraints and with the LQR cost-to-go as terminal cost, the first control equals
