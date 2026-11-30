@@ -1242,6 +1242,15 @@ Random.seed!(1234)
             @test minimum(z) >= lb - 1e-8
             @test minimum(z) ≈ lb atol=1e-6
         end
+        # An equality on binary controls alone, δ1 + δ2 = 1, gives identical rows for the stages
+        # that hold the last control
+        mpc =DyadLinearMPC.MPC(F, [G zeros(2, 2)]; C=[1.0 0.0], Np, Nc=3)
+        set_objective!(mpc; Q=[1.0], R=0.01I(3))
+        set_bounds!(mpc; umin=[-2.0, 0, 0], umax=[2.0, 1, 1])
+        set_binary_controls!(mpc, [2, 3])
+        add_constraint!(mpc; Au=[0 1.0 1.0], lb=[1.0], ub=[1.0])
+        U = reshape(compute_control_trajectory(mpc, x0; r=[0.0]), 3, :)
+        @test U[2, :] + U[3, :] ≈ ones(3) atol=1e-8
     end
     
     @testset "Terminal cost with cross term and a previous Qf" begin
