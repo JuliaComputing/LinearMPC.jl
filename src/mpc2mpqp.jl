@@ -290,8 +290,10 @@ function create_general_constraints(mpc::MPC,F,Γ,Φ)
     Wd_direct = zeros(0, mpc.settings.disturbance_preview ? mpc.nd : 0)
     Wp_direct = zeros(0, np)
 
-    eyeX, eyeU = I(Np+1), I(Nc);
-    eyeU = [eyeU;zeros(Bool,1+Np-Nc,Nc)] # Zeros address that Nc < Np (terminal state)
+    # Stage k of the control rows: u_k for k < Nc, the held control u_{Nc-1} for Nc <= k < Np (as in
+    # the state predictor), and no control at the terminal stage Np.
+    eyeX, eyeU = I(Np+1), [I(Nc); zeros(Bool,1+Np-Nc,Nc)]
+    eyeU[Nc+1:Np, Nc] .= true
 
     tighten_constraints = is_robust(mpc)
 
